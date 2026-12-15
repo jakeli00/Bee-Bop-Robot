@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BeeBop</title>
+<style>
+  body { margin: 0; padding: 20px 24px; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: #f5f6f8; color: #1d232b; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  #status { color: #6b7480; margin: 0 0 16px; }
+  #status.ok { color: #1f9d55; } #status.bad { color: #d23b3b; }
+  .wrap { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .box { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px; padding: 16px; }
+  .servos { flex: 1 1 380px; }
+  .sim { flex: 1 1 420px; }
+  .srv { display: grid; grid-template-columns: 150px 1fr 56px 48px; gap: 10px; align-items: center; padding: 5px 0; }
+  .srv .t { color: #6b7480; font-size: 12px; text-align: right; }
+  .srv .v { font-variant-numeric: tabular-nums; text-align: right; }
+  input[type=range] { width: 100%; accent-color: #2f6fec; }
+  button { font: inherit; padding: 7px 14px; border-radius: 7px; border: 1px solid #2f6fec; background: #2f6fec;
+           color: #fff; font-weight: 600; cursor: pointer; margin-top: 12px; }
+  button.plain { background: #fff; color: #1d232b; border-color: #d5d9df; font-weight: 400; }
+  button:disabled { opacity: .45; cursor: default; }
+  img { width: 100%; aspect-ratio: 4 / 3; background: #222; border-radius: 8px; display: block; }
+  #walktext { margin-left: 10px; color: #6b7480; }
+</style>
+</head>
+<body>
+<h1>BeeBop</h1>
+<p id="status">Pi: connecting...</p>
+<div class="wrap">
+  <div class="box servos">
+    <h2>Servos <span class="t" style="font-weight:400;color:#6b7480">(degrees from position 500)</span></h2>
+    <div id="rows"></div>
+    <button class="plain" id="center">Center all</button>
+  </div>
+  <div class="box sim">
+    <h2>Trained walk (MuJoCo)</h2>
+    <img src="/stream" alt="sim">
+    <button id="walk">Run walk (15 s)</button><span id="walktext"></span>
+  </div>
+</div>
+<script>
+let st = null, busy = -1, last = {}, timer = {};
+const rows = document.getElementById("rows");
+for (let i = 0; i < 8; i++) {
+  rows.insertAdjacentHTML("beforeend", `<div class="srv"><span id="n${i}"></span>
+    <input type="range" id="s${i}" min="-35" max="35" step="0.5" value="0"><span class="v" id="v${i}">–</span>
+    <span class="t" id="t${i}"></span></div>`);
+  const s = document.getElementById("s" + i);
+  s.oninput = () => { busy = i; document.getElementById("v" + i).textContent = fmt(+s.value); send(i, +s.value); };
+  s.onchange = () => { send(i, +s.value, true); setTimeout(() => busy = -1, 400); };
+}
+const fmt = d => (d > 0 ? "+" : "") + d.toFixed(1) + "°";
+const post = (path, body = {}) => fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
+                                               body: JSON.stringify(body)});
+function send(i, deg, now = false) {
+  clearTimeout(timer[i]);
+  const t = performance.now();
+  if (now || !last[i] || t - last[i] > 80) { last[i] = t; post("/api/move", {i, deg}); }
+  else timer[i] = setTimeout(() => send(i, deg, true), 80);
+}
+document.getElementById("center").onclick = () => post("/api/center");
+document.getElementById("walk").onclick = () => post("/api/walk");
+
+async function poll() {
+  try {
+    st = await (await fetch("/api/state")).json();
+    const s = document.getElementById("status");
+    const hot = Math.max(...st.servos.map(x => x.temp ?? 0));
+    s.textContent = st.connected
+      ? `Pi connected · battery ${st.vin ? (st.vin / 1000).toFixed(2) + " V" : "–"} · hottest servo ${hot} °C`
+      : st.host ? `Pi ${st.host} not connected (is it powered?) · the sim still works` : `No Pi set (start with --pi <pi-user>@<pi-ip>) · the sim still works`;
+    s.className = st.connected ? "ok" : "bad";
+    st.servos.forEach((x, i) => {
+      document.getElementById("n" + i).textContent = `${x.id} · ${x.name}`;
+      document.getElementById("t" + i).textContent = x.temp == null ? "" : x.temp + " °C";
+      const sl = document.getElementById("s" + i);
+      sl.disabled = !st.connected;
+      if (busy !== i && x.target != null) { sl.value = x.target; document.getElementById("v" + i).textContent = fmt(x.target); }
+    });
+    document.getElementById("center").disabled = !st.connected;
+    document.getElementById("walk").disabled = st.walk.running;
+    document.getElementById("walktext").textContent = st.walk.text;
+  } catch (e) {}
+  setTimeout(poll, 300);
+}
+poll();
+</script>
+</body>
+</html>

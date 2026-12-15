@@ -1,0 +1,376 @@
+{
+ "units": "mm, degrees",
+ "angle_convention": "all leg joints turn about axes parallel to robot y; + angle turns +x toward +z (MuJoCo hinge axis 0 -1 0); 0 = CAD standing pose",
+ "loop": "per leg: body -hip-> thigh -knee-> shin; body -knee servo-> crank -crank pin-> push rod; the rod's lower ball end joins the shin lever pin (closed loop: MuJoCo equality 'connect' there)",
+ "legs": {
+  "FL": {
+   "side": "L",
+   "end": "front",
+   "module": "lf_leg_module_L-1",
+   "points_mm": {
+    "hip_axis": [
+     150.0,
+     93.01,
+     22.34
+    ],
+    "knee_servo_axis": [
+     129.9,
+     93.01,
+     -1.66
+    ],
+    "knee_pin": [
+     102.0,
+     93.01,
+     -60.798
+    ],
+    "crank_pin": [
+     111.649,
+     102.51,
+     6.52
+    ],
+    "shin_lever_pin": [
+     83.912,
+     102.51,
+     -52.265
+    ],
+    "foot_centre": [
+     150.0,
+     117.96,
+     -186.977
+    ]
+   },
+   "lengths_mm": {
+    "thigh_hip_to_knee": 96.0,
+    "crank": 20.0,
+    "shin_lever": 20.0,
+    "push_rod": 65.0,
+    "shin_knee_to_foot": 135.0
+   },
+   "foot_radius_mm": 25.0
+  },
+  "RL": {
+   "side": "L",
+   "end": "rear",
+   "module": "lf_leg_module_L-2",
+   "points_mm": {
+    "hip_axis": [
+     -150.0,
+     73.61,
+     22.34
+    ],
+    "knee_servo_axis": [
+     -170.1,
+     73.61,
+     -1.66
+    ],
+    "knee_pin": [
+     -198.0,
+     73.61,
+     -60.798
+    ],
+    "crank_pin": [
+     -188.351,
+     83.11,
+     6.52
+    ],
+    "shin_lever_pin": [
+     -216.088,
+     83.11,
+     -52.265
+    ],
+    "foot_centre": [
+     -150.0,
+     98.56,
+     -186.977
+    ]
+   },
+   "lengths_mm": {
+    "thigh_hip_to_knee": 96.0,
+    "crank": 20.0,
+    "shin_lever": 20.0,
+    "push_rod": 65.0,
+    "shin_knee_to_foot": 135.0
+   },
+   "foot_radius_mm": 25.0
+  },
+  "FR": {
+   "side": "R",
+   "end": "front",
+   "module": "lf_leg_module_R-1",
+   "points_mm": {
+    "hip_axis": [
+     150.0,
+     -93.01,
+     22.34
+    ],
+    "knee_servo_axis": [
+     129.9,
+     -93.01,
+     -1.66
+    ],
+    "knee_pin": [
+     102.0,
+     -93.01,
+     -60.798
+    ],
+    "crank_pin": [
+     111.649,
+     -102.51,
+     6.52
+    ],
+    "shin_lever_pin": [
+     83.912,
+     -102.51,
+     -52.265
+    ],
+    "foot_centre": [
+     150.0,
+     -117.96,
+     -186.977
+    ]
+   },
+   "lengths_mm": {
+    "thigh_hip_to_knee": 96.0,
+    "crank": 20.0,
+    "shin_lever": 20.0,
+    "push_rod": 65.0,
+    "shin_knee_to_foot": 135.0
+   },
+   "foot_radius_mm": 25.0
+  },
+  "RR": {
+   "side": "R",
+   "end": "rear",
+   "module": "lf_leg_module_R-2",
+   "points_mm": {
+    "hip_axis": [
+     -150.0,
+     -73.61,
+     22.34
+    ],
+    "knee_servo_axis": [
+     -170.1,
+     -73.61,
+     -1.66
+    ],
+    "knee_pin": [
+     -198.0,
+     -73.61,
+     -60.798
+    ],
+    "crank_pin": [
+     -188.351,
+     -83.11,
+     6.52
+    ],
+    "shin_lever_pin": [
+     -216.088,
+     -83.11,
+     -52.265
+    ],
+    "foot_centre": [
+     -150.0,
+     -98.56,
+     -186.977
+    ]
+   },
+   "lengths_mm": {
+    "thigh_hip_to_knee": 96.0,
+    "crank": 20.0,
+    "shin_lever": 20.0,
+    "push_rod": 65.0,
+    "shin_knee_to_foot": 135.0
+   },
+   "foot_radius_mm": 25.0
+  }
+ },
+ "limits_from_cad_map": {
+  "hip_deg": [
+   -68.0,
+   80.0
+  ],
+  "knee_servo_deg": [
+   -76.0,
+   152.0
+  ],
+  "knee_joint_deg": [
+   -121.0,
+   42.0
+  ],
+  "standing_pose_free": true,
+  "free_poses": 1328,
+  "grid_step_deg": 4.0,
+  "knee_servo_range_per_hip_deg": {
+   "-68": [
+    -76.0,
+    84.0
+   ],
+   "-64": [
+    -76.0,
+    92.0
+   ],
+   "-60": [
+    -76.0,
+    104.0
+   ],
+   "-56": [
+    -76.0,
+    116.0
+   ],
+   "-52": [
+    -76.0,
+    124.0
+   ],
+   "-48": [
+    -76.0,
+    136.0
+   ],
+   "-44": [
+    -76.0,
+    148.0
+   ],
+   "-40": [
+    -76.0,
+    152.0
+   ],
+   "-36": [
+    -76.0,
+    152.0
+   ],
+   "-32": [
+    -76.0,
+    152.0
+   ],
+   "-28": [
+    -76.0,
+    152.0
+   ],
+   "-24": [
+    -76.0,
+    152.0
+   ],
+   "-20": [
+    -76.0,
+    152.0
+   ],
+   "-16": [
+    -76.0,
+    152.0
+   ],
+   "-12": [
+    -76.0,
+    152.0
+   ],
+   "-8": [
+    -76.0,
+    152.0
+   ],
+   "-4": [
+    -76.0,
+    152.0
+   ],
+   "+0": [
+    -76.0,
+    152.0
+   ],
+   "+4": [
+    -64.0,
+    152.0
+   ],
+   "+8": [
+    -48.0,
+    152.0
+   ],
+   "+12": [
+    -36.0,
+    152.0
+   ],
+   "+16": [
+    -24.0,
+    152.0
+   ],
+   "+20": [
+    -12.0,
+    152.0
+   ],
+   "+24": [
+    0.0,
+    152.0
+   ],
+   "+28": [
+    12.0,
+    152.0
+   ],
+   "+32": [
+    24.0,
+    152.0
+   ],
+   "+36": [
+    32.0,
+    152.0
+   ],
+   "+40": [
+    44.0,
+    152.0
+   ],
+   "+44": [
+    56.0,
+    152.0
+   ],
+   "+48": [
+    64.0,
+    152.0
+   ],
+   "+52": [
+    76.0,
+    152.0
+   ],
+   "+56": [
+    88.0,
+    152.0
+   ],
+   "+60": [
+    96.0,
+    152.0
+   ],
+   "+64": [
+    108.0,
+    152.0
+   ],
+   "+68": [
+    116.0,
+    152.0
+   ],
+   "+72": [
+    128.0,
+    152.0
+   ],
+   "+76": [
+    140.0,
+    152.0
+   ],
+   "+80": [
+    152.0,
+    152.0
+   ]
+  }
+ },
+ "limits_note": "same for all four legs; ranges over the free region (every part gap >= 1 mm) connected to the standing pose; knee servo +152 is the end of the CAD sweep, not a contact (the real servo turns 240 deg in total, so its own end stops depend on where the standing pose sits in that range). The hip and knee-servo limits depend on each other (knee_servo_range_per_hip_deg is the free knee-servo window at each hip angle). Full grid in pose_map.json: its 'FL' block = parts inside a leg, its 'RL' block = leg vs body; a pose is free only if both are >= 1 mm. Checked against the current CAD body; the printed Nov 10 body has the same chassis box and its caps have the same outline as the current lid drums.",
+ "servo": {
+  "model": "Hiwonder HTD-35H",
+  "mass_g": 64.0,
+  "stall_torque_kgcm": 35.0,
+  "stall_torque_Nm": 3.432,
+  "speed_s_per_60deg": 0.18,
+  "speed_rad_s": 5.818,
+  "at_voltage_V": 11.1,
+  "voltage_range_V": [
+   9.0,
+   12.6
+  ],
+  "range_deg": 240,
+  "position_units": "0..1000 over 240 deg (bus servo protocol)",
+  "source": "RobotShop / OpenELAB HTD-35H listings"
+ },
+ "servo_ids_note": "which bus ID drives which joint, and each servo's zero offset and direction, still have to be set on the real robot"
+}

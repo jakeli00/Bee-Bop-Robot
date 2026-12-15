@@ -1,0 +1,14 @@
+# Set <pi-user>, then: sudo cp face.service /etc/systemd/system/ && sudo systemctl enable --now face
+[Unit]
+Description=BeeBop face
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/<pi-user>/face.py
+WorkingDirectory=/home/<pi-user>
+User=<pi-user>
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,35 @@
+part,grams_each,count,source
+HTD-35H,64.0,8,"online: Hiwonder HTD-35H listings (OpenELAB, RobotShop)"
+buslinker_v3,10.0,1,online: Hiwonder BusLinker V3 listing (OpenELAB)
+hw_bearing_mf52zz,0.3,12,estimate: steel 2 x 5 x 2.5 bearing
+hw_crank,2.8,4,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+hw_pushrod_m2,5.0,4,estimate: steel M2 x 55 rod + 2 ball ends
+lf_ball_L,29.5,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_ball_R,29.5,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_band_L,4.5,2,estimate: solid neoprene 1.23 g/cm3 x CAD volume
+lf_band_R,4.5,2,estimate: solid neoprene 1.23 g/cm3 x CAD volume
+lf_cap_L,10.2,1,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_cap_R,10.2,1,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_chassis_front,315.8,1,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_chassis_rear,259.9,1,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_hip_bracket_L,38.2,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_hip_bracket_R,38.2,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_hip_plug_L,1.8,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_hip_plug_R,1.8,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_lcd_module,24.0,1,online: Waveshare 2inch LCD Module page
+lf_rack_deck,80.4,1,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_rack_tray,57.3,1,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_rod_front,12.1,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_rod_rear,6.7,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_shin_L,97.8,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_shin_R,97.8,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_thigh_L,138.4,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_thigh_R,138.4,2,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_top_plate_front,103.2,1,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lf_top_plate_rear,139.8,1,CAD solid PLA 1.24 g/cm3 = upper bound; put your slicer's grams here
+lipo_2200_3s,168.0,1,online: Ovonic 2200 mAh 3S 25C listings (167-168 g)
+lipo_650_3s,57.0,1,online: Ovonic 650 mAh 3S 80C listings (54-59 g)
+regulator_5v,20.0,1,estimate: 5 A UBECs list 12-21 g (model unknown)
+rpi4b_v2,50.0,1,online: Raspberry Pi 4B retail listings (46-60 g)
+imu,10.0,1,your estimate: at most about 10 g
+wiring_fasteners,10.0,1,your estimate: wiring all added up about 10 g
