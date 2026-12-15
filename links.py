@@ -1,4 +1,4 @@
-"""Link mass, centre of mass and inertia from parts.json + masses.csv + meshes (run by make_xml.py)."""
+"""Link mass, centre of mass and inertia. Run by make_xml.py."""
 import csv, json, os, struct
 import numpy as np
 

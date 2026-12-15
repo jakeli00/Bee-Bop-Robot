@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dashboard helper on the Pi: {"op": "state"} or {"op": "move", "i", "raw", "ms"}, one JSON line each way."""
+"""Dashboard helper on the Pi: reads and moves servos over JSON lines."""
 import json
 import sys
 

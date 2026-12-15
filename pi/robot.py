@@ -10,7 +10,7 @@
   walk      50 Hz policy loop with safety stops (--seconds 10)
   step      servo step response: step FL_hip 0.3
   limp      servos off: stand or lying down only
-Add --sim on your Mac to use MuJoCo instead of the hardware. Logs go to logs/.
+--sim: MuJoCo instead of hardware (Mac). Logs: logs/.
 """
 import argparse
 import csv
