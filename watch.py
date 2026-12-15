@@ -1,11 +1,10 @@
-"""Watch a policy walk: mjpython watch.py [--policy ZIP] [--noise] [--seconds S] [--slow X]."""
+"""Watch a policy walk: mjpython watch.py [--policy ZIP] [--noise] [--slow X] [--bare]."""
 import argparse
 import os
 import time
 import numpy as np
 import mujoco
 import mujoco.viewer
-from stable_baselines3 import PPO
 from trot_env import TrotEnv
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +31,13 @@ def main():
     p.add_argument("--noise", action="store_true", help="noisy sensors + gyro bias, like the real robot")
     p.add_argument("--seconds", type=float, default=30, help="length of each try")
     p.add_argument("--slow", type=float, default=1, help="slow motion factor (2 = half speed)")
+    p.add_argument("--bare", action="store_true", help="model only, with servo sliders")
     a = p.parse_args()
+    if a.bare:
+        m = mujoco.MjModel.from_xml_path(os.path.join(HERE, "beebop.xml"))
+        mujoco.viewer.launch(m, mujoco.MjData(m))
+        return
+    from stable_baselines3 import PPO
 
     model = PPO.load(a.policy, device="cpu")
     env = TrotEnv(noise=a.noise)

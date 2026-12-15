@@ -355,7 +355,7 @@
    ]
   }
  },
- "limits_note": "same for all four legs; ranges over the free region (every part gap >= 1 mm) connected to the standing pose; knee servo +152 is the end of the CAD sweep, not a contact (the real servo turns 240 deg in total, so its own end stops depend on where the standing pose sits in that range). The hip and knee-servo limits depend on each other (knee_servo_range_per_hip_deg is the free knee-servo window at each hip angle). Full grid in pose_map.json: its 'FL' block = parts inside a leg, its 'RL' block = leg vs body; a pose is free only if both are >= 1 mm. Checked against the current CAD body; the printed Nov 10 body has the same chassis box and its caps have the same outline as the current lid drums.",
+ "limits_note": "same for all four legs; ranges over the free region (every part gap >= 1 mm) connected to the standing pose; knee servo +152 is the end of the CAD sweep, not a contact (the real servo turns 240 deg in total, so its own end stops depend on where the standing pose sits in that range). The hip and knee-servo limits depend on each other (knee_servo_range_per_hip_deg is the free knee-servo window at each hip angle).",
  "servo": {
   "model": "Hiwonder HTD-35H",
   "mass_g": 64.0,

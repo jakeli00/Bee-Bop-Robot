@@ -15,7 +15,6 @@ PC: train (trot_env.py, train.py) ─▶ Mac: sim, dashboard, deploy ─SSH─�
 
 - Policy: MLP 32 → 256 → 256 → 8, 50 Hz, 0.15 m/s trot. Numpy on the Pi, 0.24 ms per step.
 - BusLinker runs no code; it bridges USB to the servo bus.
-- Bus limit: 3.6 ms per servo read, about 40 ms per full cycle ([pi/BUS_TIMING_2026-12-14.md](pi/BUS_TIMING_2026-12-14.md)).
 
 ## Hardware
 
@@ -39,24 +38,19 @@ Pi pins: LCD VCC 1, GND 9, RST 13, DIN 19, CLK 23, BL 12, DC 22, CS 24. IMU VCC 
 | File | Does | Needs |
 |---|---|---|
 | `beebop.xml`, `meshes/` | MuJoCo model | mujoco |
-| `make_xml.py`, `links.py` | Rebuild `beebop.xml` | `parts.json`, `masses.csv`, `joints.json`, meshes |
-| `parts.json`, `masses.csv`, `joints.json`, `links.json`, `pose_map.json` | Part poses, grams, leg geometry, inertias, CAD clearances | — |
+| `make_xml.py` | Rebuild `beebop.xml` (masses, inertias) | `parts.json`, `masses.csv`, `joints.json`, meshes |
+| `parts.json`, `masses.csv`, `joints.json` | Part poses, grams, leg geometry and limits | — |
 | `trot_env.py` | Training environment | mujoco, gymnasium |
 | `train.py` | PPO training | stable-baselines3, torch |
-| `watch.py`, `view.py` | Watch a policy / move joints by slider | mujoco (`mjpython` on macOS) |
+| `watch.py` | Watch a policy walk; `--bare` for joint sliders | mujoco (`mjpython` on macOS) |
 | `torque_report.py` | Servo torque table | a policy `.zip` |
 | `pi_policy.py` | Policy + observation in numpy | numpy, `.npz` (SB3 only to export) |
-| `policies/` | Trained policies; robot runs `trot_gentle_6M.npz` | — |
-| `pi/robot.py` | Robot runtime: check, timing, zero, sign, stand, imu, walk, step, limp | Pi, pyserial, smbus2, numpy |
-| `pi/swing.py` | Slow swing test, 1-2 servos | Pi, pyserial |
-| `pi/agent.py` | Servo helper for the dashboard | Pi, `robot.py` |
-| `pi/dashboard.py`, `.html` | Servo sliders + live sim walk, localhost:8765 | Mac, mujoco, pillow, SSH key |
+| `policies/` | `trot_gentle_6M`: `.zip` for the sim, `.npz` for the robot | — |
+| `pi/robot.py` | Robot runtime: check, timing, zero, sign, stand, imu, walk, step, swing, limp, agent | Pi, pyserial, smbus2, numpy |
+| `pi/dashboard.py` | Servo sliders + live sim walk, localhost:8765 | Mac, mujoco, pillow, SSH key |
 | `pi/sim_hw.py` | Fake servos and IMU for `robot.py --sim` | mujoco |
-| `pi/deploy.sh`, `pi/get_logs.sh` | Copy code to the Pi / pull logs | SSH |
+| `pi/pi.sh` | Copy code to the Pi / pull logs | SSH |
 | `pi/onboard/face.py`, `face.service` | LCD eyes at boot | spidev, gpiozero, pillow, SPI on |
-| `pi/onboard/servo.py` | Servo check, boot test, home | pyserial |
-| `pi/onboard/imu_test.py` | Raw IMU readout | smbus, I2C on |
-| `MODEL.md`, `README_RL_PPO.md`, `HANDOFF_PI.md` | Model notes, training notes, robot contract | — |
 
 ## Quick start
 
@@ -64,6 +58,33 @@ Pi pins: LCD VCC 1, GND 9, RST 13, DIN 19, CLK 23, BL 12, DC 22, CS 24. IMU VCC 
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt pillow
 .venv/bin/mjpython watch.py                               # sim walk
 .venv/bin/python pi/dashboard.py --pi <pi-user>@<pi-ip>   # dashboard
-pi/deploy.sh <pi-user>@<pi-ip>                            # code to the Pi
+pi/pi.sh deploy <pi-user>@<pi-ip>                         # code to the Pi
 ssh <pi-user>@<pi-ip> "cd rl_robot && python3 robot.py check"
 ```
+
+## Model
+- 17 bodies: body (free joint); per leg a thigh, shin, knee crank and push rod closing the knee loop.
+- Servos: position control, 3.43 N·m stall, 5.8 rad/s. Contact: foot spheres, leg capsules, body box.
+- Frame x forward, y left, z up; mm except MuJoCo (m). Angles: 0 = standing.
+- Limits: hip -68° to +80°, knee servo -76° to +152° (hip-dependent), knee -121° to +42°.
+- Estimates: solid-PLA prints, servo kp 30, armature 0.005. Weigh parts, edit `masses.csv`, rerun `make_xml.py`.
+
+## Training
+- Reward: 0.15 m/s, trot clock, upright, straight, smooth, low torque.
+- Torque goal: each servo under 50 % of stall 95 % of the time. `trot_gentle_6M`: worst servo 4.4 %.
+- `python train.py --resume policies/trot_gentle_6M.zip --std 0.03 --steps 5000000 --name my_run`
+- `python pi_policy.py --policy <zip>` exports the `.npz`. Fewer than 16 cores: `--envs 8`.
+
+## Robot contract
+- Servo order: FL_hip, FL_knee, FR_hip, FR_knee, RL_hip, RL_knee, RR_hip, RR_knee (IDs 1-8).
+- Positive hip: leg forward. Positive knee servo: foot lifts. Target = standing + 0.5 rad × action.
+- Standing: thigh 30° behind vertical, foot under the hip, crank 24° up and back.
+- `raw = stand_raw + sign × rad / 0.004189`. `robot.py zero` sets `stand_raw`, `robot.py sign` sets `sign`.
+- Observation (32): tilt 3, gyro × 0.25 3, angles 8, speeds × 0.05 8, last action 8, sin/cos clock 2.
+- IMU check: level → tilt (0, 0, -1); nose down → tilt x > 0; left side up → tilt y < 0; turn left → gyro z > 0.
+- Stops: warn 55 °C; stop at 65 °C, tilt > 40°, or < 10.5 V. Ctrl+C eases to standing.
+- Test order: check → zero → sign → stand → imu → walk on a stand → 5-10 s on the floor.
+
+## Bus timing (measured)
+- 3.6 ms per servo read; 8 reads 28.7 ms; 8 moves about 7 ms; full cycle 38-42 ms, over the 20 ms loop.
+- Fixes, each needs a retrain: 50 Hz without angle reads, 25 Hz with all reads, or 2 reads per cycle.

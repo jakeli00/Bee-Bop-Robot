@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the trained trot policy on your robot (Pi side). See HANDOFF_PI.md.
+"""Run the trained trot policy on your robot (Pi side). See README.md.
 
   check     servo position, temperature, voltage (read only)
   timing    servo bus timing
@@ -10,6 +10,8 @@
   walk      50 Hz policy loop with safety stops (--seconds 10)
   step      servo step response: step FL_hip 0.3
   limp      servos off: stand or lying down only
+  swing     slow swing, 1-2 servos around 500: swing 6 --deg 20
+  agent     servo helper for the Mac dashboard (JSON lines)
 --sim: MuJoCo instead of hardware (Mac). Logs: logs/.
 """
 import argparse
@@ -451,7 +453,7 @@ def mode_imu(hw, c, a):
     print("keep the robot still for 2 s ...")
     f = calibrate_imu(hw, R)
     print(f"gyro bias {np.round(f.bias, 3)} rad/s (body x, y, z) - removed from now on.\n"
-          "Check (HANDOFF_PI.md): level -> tilt (0, 0, -1); nose down 10 deg -> tilt x +0.17, gyro y > 0 while "
+          "Check: level -> tilt (0, 0, -1); nose down 10 deg -> tilt x +0.17, gyro y > 0 while "
           "pitching;\nleft side up 10 deg -> tilt y -0.17, gyro x > 0 while rolling; turn left -> gyro z > 0. "
           "Ctrl+C to quit.")
     tp, t_print = hw.now(), 0.0
@@ -621,8 +623,73 @@ def mode_walk(hw, c, a):
                   f"heading {head - x0[2]:+.1f} deg")
 
 
+def mode_swing(hw, c, a):
+    """Swing one or two servos slowly around a centre position."""
+    ids = [int(x) for x in a.args][:2]
+    if not ids:
+        sys.exit("usage: python3 robot.py swing <id> [<id>] [--deg 11.5] [--period 3] [--cycles 3]")
+    amp = max(5, min(round(a.deg / 0.24), 125))
+    half = a.period / 2
+    for sid in ids:
+        hw.set_load(sid, True)
+        hw.move(sid, a.center, 1000)
+    hw.sleep_until(hw.now() + 1.1)
+    rows, t0 = [], hw.now()
+
+    def watch(sec, label):
+        t_end = hw.now() + sec
+        while hw.now() < t_end:
+            rows.append([round(hw.now() - t0, 3), label] + [hw.read_pos(s) for s in ids])
+            hw.sleep_until(hw.now() + 0.02)
+
+    try:
+        plan = [[s] for s in ids] + ([ids] if len(ids) == 2 else [])
+        for group in plan:
+            print(f"IDs {group}: {a.cycles} swings of +-{amp * 0.24:.1f} deg")
+            for _ in range(a.cycles):
+                for sgn in (1, -1):
+                    for sid in group:
+                        hw.move(sid, a.center + sgn * amp, int(half * 1000))
+                    watch(half, f"{group} {'+' if sgn > 0 else '-'}")
+    except KeyboardInterrupt:
+        print("stopped")
+    finally:
+        for sid in ids:
+            hw.move(sid, a.center, 1000)
+        hw.sleep_until(hw.now() + 1.1)
+        write_csv(log_path("swing", hw.sim), ["t_s", "phase"] + [f"pos_{s}" for s in ids], rows)
+        for k, sid in enumerate(ids):
+            got = [r[2 + k] for r in rows if r[2 + k] is not None]
+            print(f"ID {sid}: reached {min(got)}-{max(got)}, commanded {a.center - amp}-{a.center + amp}")
+
+
+def mode_agent(hw, c, a):
+    """Answer the dashboard: {"op": "state"} or {"op": "move", "i", "raw", "ms"}."""
+    temps, k = [None] * 8, 0
+    for line in sys.stdin:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        try:
+            if m.get("op") == "move":
+                sid = IDS[int(m["i"])]
+                hw.set_load(sid, True)
+                hw.move(sid, int(m["raw"]), int(m.get("ms", 120)))
+                res = {"ok": True}
+            else:
+                temps[k % 8] = hw.read_temp(IDS[k % 8])
+                k += 1
+                res = {"ok": True, "raw": [hw.read_pos(s) for s in IDS], "temps": temps, "vin": hw.read_vin(1)}
+        except Exception as e:
+            res = {"ok": False, "err": f"{type(e).__name__}: {e}"}
+        a.out.write(json.dumps(res) + "\n")
+        a.out.flush()
+
+
 MODES = {"check": mode_check, "timing": mode_timing, "zero": mode_zero, "sign": mode_sign, "stand": mode_stand,
-         "imu": mode_imu, "walk": mode_walk, "step": mode_step, "limp": mode_limp}
+         "imu": mode_imu, "walk": mode_walk, "step": mode_step, "limp": mode_limp, "swing": mode_swing,
+         "agent": mode_agent}
 
 
 def main():
@@ -632,10 +699,16 @@ def main():
     p.add_argument("--seconds", type=float, default=10, help="walk length (and stand/imu length in --sim)")
     p.add_argument("--policy", default=None, help="policy .npz (default trot_gentle_6M.npz)")
     p.add_argument("--ms", type=int, default=20, help="move time for the step test")
-    p.add_argument("--move-ms", type=int, default=20, help="move time sent with each walk command (HANDOFF: 20)")
+    p.add_argument("--move-ms", type=int, default=20, help="move time sent with each walk command")
     p.add_argument("--no-low-latency", action="store_true")
     p.add_argument("--sim", action="store_true", help="Mac only: MuJoCo instead of the real servos and IMU")
+    p.add_argument("--deg", type=float, default=11.5, help="swing size each way")
+    p.add_argument("--period", type=float, default=3.0, help="seconds per swing")
+    p.add_argument("--cycles", type=int, default=3)
+    p.add_argument("--center", type=int, default=500)
     a = p.parse_args()
+    if a.mode == "agent":
+        a.out, sys.stdout = sys.stdout, sys.stderr
     c = load_calib(a.sim)
     if a.sim:
         from sim_hw import SimHW
