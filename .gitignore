@@ -5,5 +5,4 @@ __pycache__/
 runs/
 policies/*_checkpoints/
 pi/logs/
-calib.json
 calib_sim.json

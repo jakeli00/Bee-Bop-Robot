@@ -49,6 +49,7 @@ Pi pins: LCD VCC 1, GND 9, RST 13, DIN 19, CLK 23, BL 12, DC 22, CS 24. IMU VCC 
 | `pi/robot.py` | Robot runtime: check, timing, zero, sign, stand, imu, walk, step, swing, limp, agent | Pi, pyserial, smbus2, numpy |
 | `pi/dashboard.py` | Servo sliders + live sim walk, localhost:8765 | Mac, mujoco, pillow, SSH key |
 | `pi/sim_hw.py` | Fake servos and IMU for `robot.py --sim` | mujoco |
+| `pi/calib.json` | Your robot's standing pose and servo directions (latest). Dashboard "Save as standing pose" rewrites it | `robot.py sign`, then the dashboard or `robot.py zero` |
 | `pi/pi.sh` | Copy code to the Pi / pull logs | SSH |
 | `pi/onboard/face.py`, `face.service` | LCD eyes at boot | spidev, gpiozero, pillow, SPI on |
 
@@ -80,9 +81,10 @@ ssh <pi-user>@<pi-ip> "cd rl_robot && python3 robot.py check"
 - Positive hip: leg forward. Positive knee servo: foot lifts. Target = standing + 0.5 rad × action.
 - Standing: thigh 30° behind vertical, foot under the hip, crank 24° up and back.
 - `raw = stand_raw + sign × rad / 0.004189`. `robot.py zero` sets `stand_raw`, `robot.py sign` sets `sign`.
+- Moved hardware: set legs standing with the dashboard sliders, click Save as standing pose. Or `robot.py zero FL`.
 - Observation (32): tilt 3, gyro × 0.25 3, angles 8, speeds × 0.05 8, last action 8, sin/cos clock 2.
 - IMU check: level → tilt (0, 0, -1); nose down → tilt x > 0; left side up → tilt y < 0; turn left → gyro z > 0.
-- Stops: warn 55 °C; stop at 65 °C, tilt > 40°, or < 10.5 V. Ctrl+C eases to standing.
+- Stops: tilt > 40° or < 10.5 V. Warns at 55 °C, no heat stop. Ctrl+C eases to standing.
 - Test order: check → zero → sign → stand → imu → walk on a stand → 5-10 s on the floor.
 
 ## Bus timing (measured)

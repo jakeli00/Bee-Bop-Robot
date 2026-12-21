@@ -3,7 +3,7 @@
 
   check     servo position, temperature, voltage (read only)
   timing    servo bus timing
-  zero      jog each servo to the standing pose -> calib.json
+  zero      limp, pose legs standing, save: zero [FL FR RL RR]
   sign      find each servo's direction -> calib.json
   stand     ramp to standing, hold, print the observation
   imu       live tilt + gyro
@@ -32,14 +32,13 @@ from pi_policy import NumpyPolicy, build_obs, targets, CONTROL_DT, GAIT_PERIOD, 
 
 IDS = list(range(1, 9))
 TICK = math.radians(0.24)
-MAX_OFF = 150
+MAX_OFF = 375                    # max units from standing (90 deg)
 
-TEMP_WARN, TEMP_STOP = 55, 65
+TEMP_WARN = 55
+READS = 2                        # servo position reads per walk step (8 take ~29 ms)
 VIN_STOP = 10.5
 TILT_STOP = math.radians(40)
 
-CAD_HIP = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40]
-CAD_KNEE_MIN = [-76, -64, -48, -36, -24, -12, 0, 12, 24, 32, 44]
 
 
 def calib_path(sim):
@@ -55,6 +54,7 @@ def load_calib(sim):
 
 
 def save_calib(c, sim):
+    c["saved_at"] = time.strftime("%Y-%m-%d %H:%M")
     with open(calib_path(sim), "w") as f:
         json.dump(c, f, indent=1)
     print("saved", calib_path(sim))
@@ -73,16 +73,6 @@ class Map:
     def to_raw(self, rad):
         raw = np.rint(self.stand + self.sign * np.asarray(rad, float) / TICK)
         return np.clip(np.clip(raw, self.stand - MAX_OFF, self.stand + MAX_OFF), 0, 1000).astype(int)
-
-
-def cad_clamp(t):
-    """Keep each leg out of CAD collision poses."""
-    t = np.array(t, float)
-    for h, k in ((0, 1), (2, 3), (4, 5), (6, 7)):
-        hd = math.degrees(t[h])
-        lo = np.interp(math.ceil(hd / 4) * 4, CAD_HIP, CAD_KNEE_MIN) if hd > 0 else -76.0
-        t[k] = max(t[k], math.radians(lo))
-    return t
 
 
 class Bus:
@@ -207,6 +197,10 @@ class RealHW:
         p = self.bus.ask(sid, 27, 2)
         return None if p is None else int.from_bytes(p, "little")
 
+    def read_load(self, sid):
+        p = self.bus.ask(sid, 32, 1)
+        return None if p is None else p[0]
+
     def move(self, sid, raw, ms):
         self.bus.ser.write(self.bus.move_frame(sid, raw, ms))
         self.bus.ser.flush()
@@ -280,11 +274,19 @@ def need(c, stand=True, signs=False):
         sys.exit("servo directions not set yet: run  python3 robot.py sign  first")
 
 
-def ramp_to_stand(hw, m, ms=2000):
+def ramp_to_stand(hw, m, ms=2000, cur=None):
+    """Hips to standing first, then knees; ms in total."""
+    if cur is None:
+        raw = read_all(hw)[0]
+        cur = m.to_rad([m.stand[i] if r is None else r for i, r in enumerate(raw)])
+    step = np.array(cur, float)
+    step[0::2] = 0.0
+    hw.write_moves(m.to_raw(step), ms // 2)
     for sid in IDS:
         hw.set_load(sid, True)
-    hw.write_moves(m.to_raw(np.zeros(8)), ms)
-    hw.sleep_until(hw.now() + ms / 1000 + 0.2)
+    hw.sleep_until(hw.now() + ms / 2000 + 0.1)
+    hw.write_moves(m.to_raw(np.zeros(8)), ms // 2)
+    hw.sleep_until(hw.now() + ms / 2000 + 0.2)
 
 
 def log_path(mode, sim):
@@ -363,35 +365,34 @@ def mode_timing(hw, c, a, n=100):
 
 
 def mode_zero(hw, c, a):
-    print("Standing pose for every leg (side view): thigh 30 deg BEHIND vertical (knee behind the hip),\n"
-          "foot centre straight BELOW the hip axle, knee-servo crank pointing back ~24 deg above horizontal.\n"
-          "Robot on the stand or lying on its back, feet free. Jog each servo: +5 / -5 / +20 ..., =480 to set,\n"
-          "Enter to accept, q to quit without saving.")
-    raw = [hw.read_pos(sid) for sid in IDS]
+    """Limp the chosen legs, you pose them standing, save their zero."""
+    legs = [x.upper() for x in a.args] or ["FL", "FR", "RL", "RR"]
+    if any(l not in ("FL", "FR", "RL", "RR") for l in legs):
+        sys.exit("usage: python3 robot.py zero [FL FR RL RR]")
+    idx = [i for i, n in enumerate(SERVOS) if n[:2] in legs]
+    for i in idx:
+        hw.set_load(IDS[i], False)
+    print(f"{' '.join(legs)} limp. Pose each leg standing: thigh 30 deg behind vertical, foot under the hip.")
+    if sys.stdin.isatty():
+        input("Press Enter when the legs are in place ")
+    else:
+        for left in range(int(a.seconds), 0, -5):
+            print(f"  reading in {left} s", flush=True)
+            hw.sleep_until(hw.now() + min(5, left))
+    raw = [hw.read_pos(IDS[i]) for i in idx]
     if None in raw:
-        sys.exit(f"no answer from {[SERVOS[i] for i, r in enumerate(raw) if r is None]}")
-    for sid, r in zip(IDS, raw):
-        hw.set_load(sid, True)
-        hw.move(sid, r, 300)
-    for i, sid in enumerate(IDS):
-        r = raw[i]
-        while True:
-            s = input(f"{SERVOS[i]:<15} (ID {sid}) at {r:4d} > ").strip()
-            if s == "":
-                break
-            if s.lower() == "q":
-                sys.exit("quit, nothing saved")
-            try:
-                r = int(s[1:]) if s.startswith("=") else r + int(s)
-            except ValueError:
-                print("  type +5, -5, =480, Enter or q")
-                continue
-            r = min(max(r, 0), 1000)
-            hw.move(sid, r, 200)
-            hw.sleep_until(hw.now() + 0.25)
-        raw[i] = r
-    c["stand_raw"], c["stand_measured"] = [int(r) for r in raw], True
+        sys.exit(f"no answer from {[SERVOS[i] for i, r in zip(idx, raw) if r is None]}, nothing saved")
+    old = list(c["stand_raw"])
+    for i, r in zip(idx, raw):
+        c["stand_raw"][i] = int(r)
+        hw.set_load(IDS[i], True)
+        hw.move(IDS[i], int(r), 300)
+    c["stand_measured"] = True
     save_calib(c, hw.sim)
+    for i, r in zip(idx, raw):
+        print(f"  {SERVOS[i]:<15} zero {old[i]} -> {r} ({(r - old[i]) * 0.24:+.1f} deg)")
+    if any(abs(r - old[i]) * 0.24 > 20 for i, r in zip(idx, raw)):
+        print("WARNING: a zero moved over 20 deg. Was that leg held in the standing pose?")
 
 
 def mode_sign(hw, c, a):
@@ -525,8 +526,6 @@ def mode_walk(hw, c, a):
     vin = hw.read_vin(1)
     if None in temps or vin is None:
         sys.exit(f"no answer from {[SERVOS[i] for i, t in enumerate(temps) if t is None] or 'servo 1 (voltage)'}")
-    if max(temps) >= TEMP_WARN:
-        sys.exit(f"servos too warm to start: {temps} C")
     if vin / 1000 < VIN_STOP + 0.3:
         sys.exit(f"battery {vin / 1000:.2f} V: charge it first")
     print(f"pre-flight ok: temps {temps} C, battery {vin / 1000:.2f} V")
@@ -541,23 +540,31 @@ def mode_walk(hw, c, a):
     raw, failed = read_all(hw)
     if failed:
         sys.exit(f"no answer from {[SERVOS[i] for i in failed]}")
-    angles_prev, t_prev = m.to_rad(raw), hw.now()
+    angles, speeds = m.to_rad(raw), np.zeros(8)
+    t_read = np.full(8, hw.now())
     fail_run = np.zeros(8, int)
     warned, overruns, hk = False, 0, 0
-    start = t_next = hw.now()
+    start = t_next = t_prev = hw.now()
     x0 = hw.base_xy() if hw.sim else None
     try:
         for step in range(int(round(a.seconds / CONTROL_DT))):
             t0 = hw.now()
-            raw, failed = read_all(hw, raw)
-            fail_run = np.where(np.isin(np.arange(8), failed), fail_run + 1, 0)
+            failed = []
+            for i in ((READS * step + j) % 8 for j in range(READS)):
+                p = hw.read_pos(IDS[i])
+                if p is None:
+                    failed.append(i)
+                    fail_run[i] += 1
+                    continue
+                fail_run[i], raw[i] = 0, p
+                new = m.sign[i] * (p - m.stand[i]) * TICK
+                speeds[i] = (new - angles[i]) / max(t0 - t_read[i], 0.005)
+                angles[i], t_read[i] = new, t0
             if fail_run.max() >= 3:
                 event = f"stop: {SERVOS[int(fail_run.argmax())]} not answering"
                 break
-            angles = m.to_rad(raw)
-            dt = min(max(t0 - t_prev, 0.005), 0.1)
-            speeds = (angles - angles_prev) / dt
-            angles_prev, t_prev = angles, t0
+            dt = min(max(t0 - t_prev, 0.005), 0.1) if step else CONTROL_DT
+            t_prev = t0
             acc, gyr = hw.imu_raw()
             tilt, gyro = filt.update(R @ acc, R @ gyr, dt)
             if -tilt[2] < math.cos(TILT_STOP):
@@ -565,7 +572,7 @@ def mode_walk(hw, c, a):
                 break
             obs = build_obs(tilt, gyro, angles, speeds, last_action, phase)
             action = policy.act(obs)
-            tgt = cad_clamp(targets(action))
+            tgt = targets(action)
             raw_t = m.to_raw(tgt)
             hw.write_moves(raw_t, a.move_ms)
             t_sent = hw.now()
@@ -583,9 +590,7 @@ def mode_walk(hw, c, a):
                     tv = hw.read_temp(IDS[k])
                     temps[k] = tv if tv is not None else temps[k]
                     hk += 1
-            if max(temps) >= TEMP_STOP:
-                event = f"stop: {SERVOS[int(np.argmax(temps))]} at {max(temps)} C"
-            elif vin / 1000 < VIN_STOP:
+            if vin / 1000 < VIN_STOP:
                 event = f"stop: battery {vin / 1000:.2f} V"
             elif max(temps) >= TEMP_WARN and not warned:
                 warned, ev = True, f"warn: {SERVOS[int(np.argmax(temps))]} at {max(temps)} C"
@@ -624,17 +629,21 @@ def mode_walk(hw, c, a):
 
 
 def mode_swing(hw, c, a):
-    """Swing one or two servos slowly around a centre position."""
+    """Swing one or two servos slowly around standing."""
+    need(c, signs=True)
     ids = [int(x) for x in a.args][:2]
     if not ids:
         sys.exit("usage: python3 robot.py swing <id> [<id>] [--deg 11.5] [--period 3] [--cycles 3]")
-    amp = max(5, min(round(a.deg / 0.24), 125))
-    half = a.period / 2
-    for sid in ids:
-        hw.set_load(sid, True)
-        hw.move(sid, a.center, 1000)
-    hw.sleep_until(hw.now() + 1.1)
+    m, half = Map(c), a.period / 2
+    ramp_to_stand(hw, m, 1000)
     rows, t0 = [], hw.now()
+
+    def go(group, deg, ms):
+        rad = np.zeros(8)
+        rad[[s - 1 for s in group]] = math.radians(deg)
+        raw = m.to_raw(rad)
+        hw.write_moves(raw, ms)
+        return raw
 
     def watch(sec, label):
         t_end = hw.now() + sec
@@ -642,45 +651,86 @@ def mode_swing(hw, c, a):
             rows.append([round(hw.now() - t0, 3), label] + [hw.read_pos(s) for s in ids])
             hw.sleep_until(hw.now() + 0.02)
 
+    cmd = {s: [] for s in ids}
     try:
-        plan = [[s] for s in ids] + ([ids] if len(ids) == 2 else [])
-        for group in plan:
-            print(f"IDs {group}: {a.cycles} swings of +-{amp * 0.24:.1f} deg")
+        for group in [[s] for s in ids] + ([ids] if len(ids) == 2 else []):
+            print(f"IDs {group}: {a.cycles} swings of +-{a.deg:.1f} deg")
             for _ in range(a.cycles):
                 for sgn in (1, -1):
-                    for sid in group:
-                        hw.move(sid, a.center + sgn * amp, int(half * 1000))
+                    raw = go(group, sgn * a.deg, int(half * 1000))
+                    for s in group:
+                        cmd[s].append(int(raw[s - 1]))
                     watch(half, f"{group} {'+' if sgn > 0 else '-'}")
     except KeyboardInterrupt:
         print("stopped")
     finally:
-        for sid in ids:
-            hw.move(sid, a.center, 1000)
-        hw.sleep_until(hw.now() + 1.1)
+        ramp_to_stand(hw, m, 1000)
         write_csv(log_path("swing", hw.sim), ["t_s", "phase"] + [f"pos_{s}" for s in ids], rows)
         for k, sid in enumerate(ids):
             got = [r[2 + k] for r in rows if r[2 + k] is not None]
-            print(f"ID {sid}: reached {min(got)}-{max(got)}, commanded {a.center - amp}-{a.center + amp}")
+            print(f"ID {sid}: reached {min(got)}-{max(got)}, commanded {min(cmd[sid])}-{max(cmd[sid])}")
 
 
 def mode_agent(hw, c, a):
-    """Answer the dashboard: {"op": "state"} or {"op": "move", "i", "raw", "ms"}."""
-    temps, k = [None] * 8, 0
+    """Dashboard helper: state, angle, stand, torque, set_zero."""
+    m, temps, torque, k, tgt = Map(c), [None] * 8, [None] * 8, 0, None
     for line in sys.stdin:
         try:
-            m = json.loads(line)
+            msg = json.loads(line)
         except ValueError:
             continue
         try:
-            if m.get("op") == "move":
-                sid = IDS[int(m["i"])]
-                hw.set_load(sid, True)
-                hw.move(sid, int(m["raw"]), int(m.get("ms", 120)))
+            op = msg.get("op")
+            if op == "set_zero":
+                raw = [hw.read_pos(s) for s in IDS]
+                if None in raw:
+                    raise RuntimeError("a servo did not answer, nothing saved")
+                old = list(c["stand_raw"])
+                c["stand_raw"], c["stand_measured"] = [int(r) for r in raw], True
+                save_calib(c, hw.sim)
+                m, tgt = Map(c), np.zeros(8)
+                for s, r in zip(IDS, raw):
+                    hw.move(s, int(r), 200)
+                res = {"ok": True, "targets": [0.0] * 8, "calib": c,
+                       "changes": [round((r - o) * 0.24, 1) for r, o in zip(raw, old)]}
+            elif op == "torque" and msg.get("on"):
+                raw = [hw.read_pos(s) for s in IDS]
+                if None in raw:
+                    raise RuntimeError("a servo did not answer, torque left as is")
+                tgt = m.to_rad(raw)
+                for s, r in zip(IDS, raw):
+                    hw.move(s, int(r), 300)
+                    hw.set_load(s, True)
+                torque = [1] * 8
+                res = {"ok": True, "targets": [round(math.degrees(x), 1) for x in tgt]}
+            elif op == "torque":
+                for s in IDS:
+                    hw.set_load(s, False)
+                tgt, torque = None, [0] * 8
                 res = {"ok": True}
+            elif op == "stand":
+                ramp_to_stand(hw, m, 2000, cur=tgt)
+                tgt, torque = np.zeros(8), [1] * 8
+                res = {"ok": True, "targets": [0.0] * 8}
+            elif op == "angle":
+                if tgt is None:
+                    tgt = m.to_rad([hw.read_pos(s) for s in IDS])
+                tgt[int(msg["i"])] = math.radians(float(msg["deg"]))
+                for s in IDS:
+                    hw.set_load(s, True)
+                torque = [1] * 8
+                hw.write_moves(m.to_raw(tgt), 150)
+                res = {"ok": True, "targets": [round(math.degrees(x), 1) for x in tgt]}
             else:
                 temps[k % 8] = hw.read_temp(IDS[k % 8])
+                if hasattr(hw, "read_load"):
+                    torque[k % 8] = hw.read_load(IDS[k % 8])
                 k += 1
-                res = {"ok": True, "raw": [hw.read_pos(s) for s in IDS], "temps": temps, "vin": hw.read_vin(1)}
+                raw = [hw.read_pos(s) for s in IDS]
+                deg = [None if r is None else round(math.degrees(m.sign[i] * (r - m.stand[i]) * TICK), 1)
+                       for i, r in enumerate(raw)]
+                res = {"ok": True, "raw": raw, "deg": deg, "temps": temps, "torque": torque, "vin": hw.read_vin(1),
+                       "calibrated": bool(c.get("stand_measured")) and None not in c["sign"]}
         except Exception as e:
             res = {"ok": False, "err": f"{type(e).__name__}: {e}"}
         a.out.write(json.dumps(res) + "\n")
@@ -705,7 +755,6 @@ def main():
     p.add_argument("--deg", type=float, default=11.5, help="swing size each way")
     p.add_argument("--period", type=float, default=3.0, help="seconds per swing")
     p.add_argument("--cycles", type=int, default=3)
-    p.add_argument("--center", type=int, default=500)
     a = p.parse_args()
     if a.mode == "agent":
         a.out, sys.stdout = sys.stdout, sys.stderr
